@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>QL Khách sạn Đơn giản</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+        /* CSS tùy chỉnh */
+        body {
+            padding-top: 20px;
+            padding-bottom: 80px; /* Tạo khoảng trống cho nút thêm nổi */
+            background-color: #f8f9fa;
+        }
+        .room-card {
+            border-left: 5px solid;
+            transition: all 0.3s ease;
+        }
+        .occupied {
+            border-color: #dc3545 !important; /* Đỏ */
+            background-color: #fdd;
+        }
+        .available {
+            border-color: #198754 !important; /* Xanh lá */
+            background-color: #dfd;
+        }
+        /* Nút thêm phòng nổi (Floating Action Button) */
+        #addRoomButton {
+            position: fixed;
+            bottom: 20px;
+            right: 20px;
+            width: 60px;
+            height: 60px;
+            border-radius: 50%;
+            font-size: 30px;
+            line-height: 40px;
+            z-index: 1000;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1 class="text-center text-primary mb-4">Quản lý Phòng Mini 🛎️</h1>
+
+        <div id="roomList" class="row">
+            </div>
+    </div>
+
+    <button id="addRoomButton" class="btn btn-success shadow-lg" data-bs-toggle="modal" data-bs-target="#addRoomModal">+</button>
+
+    <div class="modal fade" id="addRoomModal" tabindex="-1" aria-labelledby="addRoomModalLabel" aria-hidden="true">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="addRoomModalLabel">Thêm Phòng Mới</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <form id="addRoomForm">
+                        <div class="mb-3">
+                            <label for="roomNumberInput" class="form-label">Số Phòng</label>
+                            <input type="text" class="form-control" id="roomNumberInput" required placeholder="Ví dụ: 101">
+                        </div>
+                        <div class="mb-3">
+                            <label for="roomTypeInput" class="form-label">Loại Phòng</label>
+                            <select class="form-select" id="roomTypeInput" required>
+                                <option value="Đơn">Đơn</option>
+                                <option value="Đôi">Đôi</option>
+                                <option value="VIP">VIP</option>
+                            </select>
+                        </div>
+                    </form>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Đóng</button>
+                    <button type="submit" form="addRoomForm" class="btn btn-primary">Lưu Phòng</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal fade" id="bookingModal" tabindex="-1" aria-labelledby="bookingModalLabel" aria-hidden="true">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="bookingModalLabel">Thông tin Phòng</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <h4 id="modalRoomNumber" class="text-center mb-3"></h4>
+                    <form id="bookingForm">
+                        <input type="hidden" id="modalRoomId">
+                        <div id="checkInArea" class="mb-3">
+                            <label for="guestNameInput" class="form-label">Tên Khách</label>
+                            <input type="text" class="form-control" id="guestNameInput" required placeholder="Nhập tên khách hàng">
+                        </div>
+                        <div id="checkOutArea" class="text-center" style="display:none;">
+                            <p>Phòng hiện đang được đặt bởi: **<span id="currentGuestName"></span>**</p>
+                            <button type="button" id="checkOutBtn" class="btn btn-warning w-100">Trả Phòng (Check-out)</button>
+                        </div>
+                    </form>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Đóng</button>
+                    <button type="submit" form="bookingForm" id="checkInBtn" class="btn btn-success">Đặt Phòng (Check-in)</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+
+    <script>
+        // --- LOGIC JAVASCRIPT ---
+
+        // 1. Khai báo biến
+        let rooms = [];
+        const ROOMS_STORAGE_KEY = 'hotelRoomsMini';
+        const roomListElement = document.getElementById('roomList');
+
+        // 2. Hàm Tải Dữ liệu từ LocalStorage
+        function loadRooms() {
+            const storedRooms = localStorage.getItem(ROOMS_STORAGE_KEY);
+            if (storedRooms) {
+                rooms = JSON.parse(storedRooms);
+            }
+        }
+
+        // 3. Hàm Lưu Dữ liệu vào LocalStorage
+        function saveRooms() {
+            localStorage.setItem(ROOMS_STORAGE_KEY, JSON.stringify(rooms));
+        }
+
+        // 4. Hàm Hiển thị Danh sách Phòng
+        function renderRooms() {
+            roomListElement.innerHTML = ''; // Xóa nội dung cũ
+            rooms.sort((a, b) => a.roomNumber.localeCompare(b.roomNumber)); // Sắp xếp theo số phòng
+
+            rooms.forEach(room => {
+                const isOccupied = room.isOccupied;
+                const statusClass = isOccupied ? 'occupied' : 'available';
+                const statusText = isOccupied ? 'ĐÃ ĐẶT' : 'TRỐNG';
+                
+                // Tạo cấu trúc HTML cho mỗi phòng
+                const roomHtml = `
+                    <div class="col-sm-6 col-md-4 col-lg-3 mb-4">
+                        <div class="card p-3 shadow-sm room-card ${statusClass}" 
+                             data-bs-toggle="modal" data-bs-target="#bookingModal" 
+                             data-room-id="${room.id}">
+                            <div class="d-flex justify-content-between">
+                                <h5 class="card-title fw-bold">Phòng ${room.roomNumber}</h5>
+                                <span class="badge bg-${isOccupied ? 'danger' : 'success'}">${statusText}</span>
+                            </div>
+                            <p class="card-text mb-1">Loại: ${room.roomType}</p>
+                            ${isOccupied ? `<p class="card-text text-danger">Khách: **${room.guestName}**</p>` : ''}
+                            <button class="btn btn-sm btn-outline-danger mt-2" onclick="event.stopPropagation(); deleteRoom('${room.id}')">
+                                Xóa
+                            </button>
+                        </div>
+                    </div>
+                `;
+                roomListElement.insertAdjacentHTML('beforeend', roomHtml);
+            });
+        }
+
+        // 5. Hàm Xử lý Thêm Phòng
+        document.getElementById('addRoomForm').addEventListener('submit', function(e) {
+            e.preventDefault();
+            const roomNumber = document.getElementById('roomNumberInput').value.trim();
+            const roomType = document.getElementById('roomTypeInput').value;
+
+            if (rooms.some(r => r.roomNumber === roomNumber)) {
+                alert('Số phòng này đã tồn tại!');
+                return;
+            }
+
+            const newRoom = {
+                id: Date.now().toString(), // Sử dụng timestamp làm ID duy nhất
+                roomNumber: roomNumber,
+                roomType: roomType,
+                isOccupied: false,
+                guestName: null
+            };
+
+            rooms.push(newRoom);
+            saveRooms();
+            renderRooms();
+            
+            // Đóng modal và reset form
+            const modal = bootstrap.Modal.getInstance(document.getElementById('addRoomModal'));
+            modal.hide();
+            this.reset();
+        });
+
+        // 6. Hàm Xử lý Xóa Phòng
+        function deleteRoom(roomId) {
+            if (confirm('Bạn có chắc chắn muốn xóa phòng này không?')) {
+                rooms = rooms.filter(room => room.id !== roomId);
+                saveRooms();
+                renderRooms();
+            }
+        }
+
+        // 7. Xử lý Đặt/Trả Phòng qua Modal
+        const bookingModal = document.getElementById('bookingModal');
+        bookingModal.addEventListener('show.bs.modal', function (event) {
+            const button = event.relatedTarget;
+            const roomId = button.getAttribute('data-room-id');
+            const room = rooms.find(r => r.id === roomId);
+
+            if (!room) return;
+
+            // Đổ dữ liệu vào Modal
+            document.getElementById('modalRoomId').value = room.id;
+            document.getElementById('modalRoomNumber').textContent = `Phòng ${room.roomNumber}`;
+
+            if (room.isOccupied) {
+                // Trạng thái Đã Đặt: Hiển thị khu vực Trả phòng
+                document.getElementById('checkInArea').style.display = 'none';
+                document.getElementById('checkInBtn').style.display = 'none';
+
+                document.getElementById('checkOutArea').style.display = 'block';
+                document.getElementById('currentGuestName').textContent = room.guestName;
+            } else {
+                // Trạng thái Trống: Hiển thị khu vực Đặt phòng
+                document.getElementById('checkInArea').style.display = 'block';
+                document.getElementById('checkInBtn').style.display = 'block';
+                document.getElementById('guestNameInput').value = ''; // Xóa tên khách cũ
+
+                document.getElementById('checkOutArea').style.display = 'none';
+            }
+        });
+
+        // 8. Xử lý logic Đặt phòng (Check-in)
+        document.getElementById('bookingForm').addEventListener('submit', function(e) {
+            e.preventDefault();
+            const roomId = document.getElementById('modalRoomId').value;
+            const guestName = document.getElementById('guestNameInput').value.trim();
+            
+            const roomIndex = rooms.findIndex(r => r.id === roomId);
+            if (roomIndex > -1) {
+                rooms[roomIndex].isOccupied = true;
+                rooms[roomIndex].guestName = guestName;
+                saveRooms();
+                renderRooms();
+                
+                bootstrap.Modal.getInstance(bookingModal).hide();
+            }
+        });
+
+        // 9. Xử lý logic Trả phòng (Check-out)
+        document.getElementById('checkOutBtn').addEventListener('click', function() {
+            const roomId = document.getElementById('modalRoomId').value;
+            
+            const roomIndex = rooms.findIndex(r => r.id === roomId);
+            if (roomIndex > -1) {
+                rooms[roomIndex].isOccupied = false;
+                rooms[roomIndex].guestName = null;
+                saveRooms();
+                renderRooms();
+                
+                bootstrap.Modal.getInstance(bookingModal).hide();
+            }
+        });
+
+        // 10. Chạy ứng dụng khi tải trang
+        loadRooms();
+        renderRooms();
+
+        // 11. Đảm bảo ứng dụng thân thiện với di động
+        if ('serviceWorker' in navigator) {
+            // Phần này sẽ được dùng để biến ứng dụng thành PWA thực thụ
+            // Nhưng hiện tại chúng ta chưa cần, chỉ cần biết rằng thiết kế này đã sẵn sàng cho di động.
+        }
+    </script>
+</body>
+</html>
